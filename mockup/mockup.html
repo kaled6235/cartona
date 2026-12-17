@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mr.Snack – 3D Box Mockup</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;font-family:Tahoma,Arial,sans-serif;background:#FBF3E2;color:#4A2A18}
+  header{padding:18px 20px 6px;text-align:center}
+  header h1{margin:0;font-size:22px;color:#6C4024}
+  header p{margin:6px 0 0;font-size:13px;color:#8A6A50}
+  .wrap{max-width:980px;margin:0 auto;padding:10px 16px 24px}
+  .bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 10px}
+  button,select{font-family:inherit;font-size:13px;padding:8px 14px;border-radius:8px;border:1px solid #C8914A;background:#fff;color:#4A2A18;cursor:pointer}
+  button:hover{background:#F3E3C3}
+  button.main{background:#6C4024;color:#FBF3E2;border-color:#6C4024}
+  button.main:hover{background:#4A2A18}
+  .row{display:flex;align-items:center;gap:10px;margin:0 0 12px}
+  .row span{font-size:13px;color:#8A6A50;min-width:46px}
+  #pct{font-weight:bold;color:#4A2A18}
+  input[type=range]{flex:1;accent-color:#6C4024}
+  #stage{position:relative;height:72vh;min-height:460px;border-radius:14px;background:#F3E3C3;overflow:hidden;touch-action:none;cursor:grab}
+  #stage:active{cursor:grabbing}
+  #err{font-size:13px;color:#B3261E;margin:8px 0 0;min-height:18px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Mr.Snack – موكأب العلبة 3D</h1>
+  <p>اسحب للف · عجلة الماوس للتقريب · السلايدر لفتح وقفل العلبة</p>
+</header>
+<div class="wrap">
+  <div class="bar">
+    <button class="main" id="play">▶ <span id="playLbl">اقفل العلبة</span></button>
+    <button id="auto">⟳ لف تلقائي</button>
+    <button id="reset">↺ الزاوية الأساسية</button>
+    <button id="snap">📷 حفظ صورة</button>
+    <select id="bg" aria-label="لون الخلفية">
+      <option value="none">خلفية شفافة</option>
+      <option value="#ffffff">أبيض</option>
+      <option value="#F3E3C3">بيج</option>
+      <option value="#2a1a10">بني غامق</option>
+    </select>
+  </div>
+  <div class="row">
+    <span>مفرودة</span>
+    <input id="fold" type="range" min="0" max="100" step="1" value="0" aria-label="درجة الطي">
+    <span>مقفولة</span>
+    <span id="pct">0%</span>
+  </div>
+  <div id="stage"></div>
+  <p id="err"></p>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(function(){
+/* ========= ملف التصميم ========= */
+const DESIGN = 'design.png';
+/* ============================== */
+
+const DW=805.25,DH=1064.91,TOP=229.43,BOT=835.48,xc=402.63,yc=532.45,MY=1064.91;
+const stage=document.getElementById('stage'),errEl=document.getElementById('err');
+const renderer=new THREE.WebGLRenderer({antialias:true,alpha:true,preserveDrawingBuffer:true});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
+renderer.outputEncoding=THREE.sRGBEncoding;renderer.setClearColor(0x000000,0);
+stage.appendChild(renderer.domElement);
+const scene=new THREE.Scene();
+const camera=new THREE.PerspectiveCamera(30,1,1,20000);
+scene.add(new THREE.AmbientLight(0xffffff,0.6));
+const d1=new THREE.DirectionalLight(0xffffff,0.55);d1.position.set(700,900,1500);scene.add(d1);
+const d2=new THREE.DirectionalLight(0xffffff,0.2);d2.position.set(-900,-300,-800);scene.add(d2);
+
+const mir=P=>P.map(p=>[p[0],MY-p[1]]);
+const lidT=[[261.44,227.73],[365.51,227.73],[402.77,187.64],[402.77,84.74],[364.34,46.31],[262.61,46.31],[224.19,84.74],[224.19,187.64]];
+const innT=[[582.91,227.73],[582.91,221.35],[555.24,202.01],[551.61,195.04],[551.61,176.54],[550.93,173.2],[546.2,160.37],[546.2,84.97],[584.3,46.88],[685.55,46.88],[723.65,84.97],[723.65,160.37],[718.92,173.2],[718.24,176.54],[718.24,195.04],[714.61,202.01],[686.94,221.35],[686.94,227.73]];
+const dustA=[[100.74,229.43],[109.24,220.93],[112.08,164.23],[193.43,164.23],[196.26,220.93],[202.4,228.63],[204.77,229.43]];
+const dustB=[[422.19,229.43],[424.56,228.63],[430.69,220.93],[433.52,164.23],[514.88,164.23],[517.71,220.93],[523.85,228.63],[526.22,229.43]];
+const tab1=[[204.77,229.43],[206.19,227.3],[206.19,164.23],[224.19,164.23],[224.19,187.64],[261.44,227.73],[261.46,229.43]];
+const tab2=[[365.49,229.43],[365.51,227.73],[402.77,187.64],[402.77,164.23],[420.77,164.23],[420.77,227.3],[422.19,229.43]];
+const tab3=[[526.22,229.43],[527.63,227.3],[527.63,164.23],[546.88,163.7],[550.93,173.2],[551.61,176.54],[551.61,195.04],[555.24,202.01],[582.91,221.35],[582.91,229.43]];
+const tab4=[[686.94,229.43],[686.94,221.35],[714.61,202.01],[718.24,195.04],[718.24,176.54],[718.92,173.2],[722.97,163.7],[741.37,164.23],[741.37,229.43]];
+const gluePts=[[63.89,243.6],[100.74,229.43],[100.74,835.48],[63.89,821.31]];
+
+/* ---------- Texture ---------- */
+const TW=2048,TH=Math.round(2048*DH/DW),s=TW/DW;
+const tc=document.createElement('canvas');tc.width=TW;tc.height=TH;const ctx=tc.getContext('2d');
+function path(p){ctx.beginPath();p.forEach((q,i)=>{i?ctx.lineTo(q[0]*s,q[1]*s):ctx.moveTo(q[0]*s,q[1]*s)});ctx.closePath();ctx.fill();}
+function placeholder(){
+  ctx.clearRect(0,0,TW,TH);
+  ctx.fillStyle='#F6EAD0';ctx.fillRect(100.74*s,TOP*s,(741.37-100.74)*s,(BOT-TOP)*s);
+  [innT,mir(innT),dustA,dustB,mir(dustA),mir(dustB),tab1,tab2,tab3,tab4,mir(tab1),mir(tab2),mir(tab3),mir(tab4),mir(lidT)].forEach(path);
+  ctx.fillStyle='#E8DCC6';path(gluePts);
+  ctx.fillStyle='#6C4024';ctx.fillRect(204.77*s,TOP*s,(422.19-204.77)*s,185*s);path(lidT);
+  ctx.textAlign='center';ctx.fillStyle='#FBF3E2';
+  ctx.font='bold '+(26*s)+'px Tahoma, Arial';ctx.fillText('Mr.Snack',313.48*s,330*s);
+}
+placeholder();
+const tex=new THREE.CanvasTexture(tc);tex.encoding=THREE.sRGBEncoding;tex.anisotropy=renderer.capabilities.getMaxAnisotropy();
+const front=new THREE.MeshStandardMaterial({map:tex,roughness:0.62,metalness:0,side:THREE.FrontSide});
+const back=new THREE.MeshStandardMaterial({color:0xE6D9C2,roughness:0.9,metalness:0,side:THREE.BackSide});
+
+const img=new Image();
+img.onload=()=>{
+  if(Math.abs(img.width/img.height-DW/DH)>0.03)errEl.textContent='تنبيه: نسبة design.png مختلفة عن الديلاين. صدّر الـ artboard كامل بمقاس 805 × 1065.';
+  ctx.clearRect(0,0,TW,TH);ctx.drawImage(img,0,0,TW,TH);tex.needsUpdate=true;
+};
+img.onerror=()=>{errEl.textContent='مش لاقي ملف design.png جنب الصفحة. اتأكد من الاسم والمكان.';};
+img.src=DESIGN;
+
+/* ---------- Build model ---------- */
+function poly(P,ox,oy){
+  const v=P.map(p=>new THREE.Vector2(p[0]-ox,oy-p[1]));
+  const tris=THREE.ShapeUtils.triangulateShape(v,[]);const pos=[],uv=[];
+  tris.forEach(t=>{let a=t[0],b=t[1],c=t[2];const A=v[a],B=v[b],C=v[c];
+    if((B.x-A.x)*(C.y-A.y)-(B.y-A.y)*(C.x-A.x)<0){const k=b;b=c;c=k;}
+    [a,b,c].forEach(i=>{pos.push(v[i].x,v[i].y,0);uv.push(P[i][0]/DW,1-P[i][1]/DH);});});
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.computeVertexNormals();
+  const grp=new THREE.Group();grp.add(new THREE.Mesh(g,front));grp.add(new THREE.Mesh(g,back));return grp;
+}
+function rect(x0,x1){return [[x0,TOP],[x1,TOP],[x1,BOT],[x0,BOT]];}
+function hinge(parent,px,P,ox){const g=new THREE.Group();g.position.x=px;g.add(poly(P,ox,yc));parent.add(g);return g;}
+const topFlaps=[],botFlaps=[];
+function flaps(parent,P,ox,hy,off,st){
+  const t=new THREE.Group();t.position.y=yc-hy-off;t.add(poly(P,ox,hy));parent.add(t);topFlaps.push({g:t,st:st});
+  const b=new THREE.Group();b.position.y=yc-(MY-hy)+off;b.add(poly(mir(P),ox,MY-hy));parent.add(b);botFlaps.push({g:b,st:st});
+}
+const model=new THREE.Group();scene.add(model);
+const root=new THREE.Group();model.add(root);
+root.add(poly(rect(261.46,365.49),xc,yc));
+const hc2=hinge(root,365.49-xc,rect(365.49,422.19),365.49);
+const hB=hinge(hc2,56.70,rect(422.19,526.22),422.19);
+const hc3=hinge(hB,104.03,rect(526.22,582.91),526.22);
+const hK=hinge(hc3,56.69,rect(582.91,686.94),582.91);
+const hc4=hinge(hK,104.03,rect(686.94,741.37),686.94);
+const hc1=hinge(root,261.46-xc,rect(204.77,261.46),261.46);
+const hA=hinge(hc1,-56.69,rect(100.74,204.77),204.77);
+const hG=hinge(hA,-104.03,gluePts,100.74);
+flaps(root,lidT,xc,227.73,0,3);
+flaps(hK,innT,582.91,227.73,0.9,2);
+flaps(hA,dustA,204.77,229.43,1.8,1);
+flaps(hB,dustB,422.19,229.43,1.8,1);
+flaps(hc1,tab1,261.46,229.43,1.8,1);
+flaps(hc2,tab2,365.49,229.43,1.8,1);
+flaps(hc3,tab3,526.22,229.43,1.8,1);
+flaps(hc4,tab4,686.94,229.43,1.8,1);
+const rights=[hc2,hB,hc3,hK,hc4],lefts=[hc1,hA,hG];
+
+/* ---------- Fold animation ---------- */
+function ease(t){t=Math.max(0,Math.min(1,t));return t<.5?2*t*t:1-Math.pow(-2*t+2,2)/2;}
+const win={1:[0.6,0.72],2:[0.72,0.86],3:[0.86,1]};
+let fold=0,target=null,zoom=1;
+function apply(){
+  const s1=ease(fold/0.6);
+  rights.forEach(h=>h.rotation.y=Math.PI/4*s1);
+  lefts.forEach(h=>h.rotation.y=-Math.PI/4*s1);
+  hG.position.z=-0.8*s1;
+  topFlaps.forEach(f=>{const w=win[f.st];f.g.rotation.x=-Math.PI/2*ease((fold-w[0])/(w[1]-w[0]));});
+  botFlaps.forEach(f=>{const w=win[f.st];f.g.rotation.x=Math.PI/2*ease((fold-w[0])/(w[1]-w[0]));});
+  root.position.set(89.15*s1,0,92*s1);
+  camera.position.set(0,0,(2350-850*s1)*zoom);
+  document.getElementById('pct').textContent=Math.round(fold*100)+'%';
+}
+const R0={y:0.4,x:0.22};let rotY=R0.y,rotX=R0.x,auto=false;
+function size(){const w=stage.clientWidth,h=stage.clientHeight;renderer.setSize(w,h);camera.aspect=w/h;camera.updateProjectionMatrix();}
+size();window.addEventListener('resize',size);
+
+/* ---------- Interaction ---------- */
+let drag=false,lx=0,ly=0;
+const cv=renderer.domElement;
+cv.addEventListener('pointerdown',e=>{drag=true;lx=e.clientX;ly=e.clientY;cv.setPointerCapture(e.pointerId);});
+cv.addEventListener('pointermove',e=>{if(!drag)return;rotY+=(e.clientX-lx)*0.01;rotX=Math.max(-1.3,Math.min(1.3,rotX+(e.clientY-ly)*0.01));lx=e.clientX;ly=e.clientY;});
+cv.addEventListener('pointerup',()=>{drag=false;});
+cv.addEventListener('wheel',e=>{e.preventDefault();zoom=Math.max(0.45,Math.min(2.2,zoom*(1+e.deltaY*0.001)));apply();},{passive:false});
+
+const slider=document.getElementById('fold'),playLbl=document.getElementById('playLbl');
+slider.addEventListener('input',()=>{target=null;fold=Number(slider.value)/100;apply();playLbl.textContent=fold>0.5?'افتح العلبة':'اقفل العلبة';});
+document.getElementById('play').onclick=()=>{target=fold>0.5?0:1;playLbl.textContent=target?'افتح العلبة':'اقفل العلبة';};
+document.getElementById('auto').onclick=()=>{auto=!auto;};
+document.getElementById('reset').onclick=()=>{rotY=R0.y;rotX=R0.x;zoom=1;apply();};
+document.getElementById('bg').onchange=e=>{const v=e.target.value;v==='none'?renderer.setClearColor(0x000000,0):renderer.setClearColor(new THREE.Color(v),1);};
+document.getElementById('snap').onclick=()=>{
+  try{renderer.render(scene,camera);const a=document.createElement('a');a.href=cv.toDataURL('image/png');a.download='mr-snack-mockup.png';document.body.appendChild(a);a.click();a.remove();}
+  catch(e){errEl.textContent='الحفظ محتاج الصفحة تكون مفتوحة من سيرفر أو استضافة، مش من الجهاز مباشرة.';}
+};
+
+/* ---------- Render loop ---------- */
+apply();
+(function loop(){
+  if(target!==null){const step=0.006;if(Math.abs(target-fold)<=step){fold=target;target=null;}else fold+=target>fold?step:-step;slider.value=Math.round(fold*100);apply();}
+  if(auto&&!drag)rotY+=0.006;
+  model.rotation.x=rotX;model.rotation.y=rotY;
+  renderer.render(scene,camera);requestAnimationFrame(loop);
+})();
+})();
+</script>
+</body>
+</html>
